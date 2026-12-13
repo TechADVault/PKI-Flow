@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PKI Flow: Hash, Signature, Encryption, Certificate</title>
+<meta name="claude:search" content="Step-by-step animated walkthrough of how public key infrastructure works when user A sends a message to user B. Shows a live SHA-256 hash of an editable message, the digital signature, session key encryption, certificate chain validation and signature verification, with a tamper toggle. Similar to a TLS or S/MIME explainer.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{color-scheme:light dark;--bg:#f4f6f8;--card:#fff;--text:#1b1f24;--muted:#56626e;--line:#d6dce3;--a:#2563eb;--b:#0f766e;--ca:#b45309;--ok:#15803d;--bad:#b91c1c;--hl:#fef3c7;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1317;--card:#171d23;--text:#e6eaee;--muted:#9aa6b2;--line:#2a333c;--a:#60a5fa;--b:#2dd4bf;--ca:#fbbf24;--ok:#4ade80;--bad:#f87171;--hl:#3a3216}}
+:root[data-theme="dark"]{--bg:#0f1317;--card:#171d23;--text:#e6eaee;--muted:#9aa6b2;--line:#2a333c;--a:#60a5fa;--b:#2dd4bf;--ca:#fbbf24;--ok:#4ade80;--bad:#f87171;--hl:#3a3216}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.wrap{max-width:1000px;margin:0 auto;padding:16px}
+h1{font-size:21px;margin:0 0 2px}
+.sub{color:var(--muted);margin:0 0 12px}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px}
+.msgbar{display:flex;gap:12px;flex-wrap:wrap;align-items:center;padding:10px 12px;margin-bottom:12px}
+input[type=text]{flex:1;min-width:150px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--text);font:inherit}
+label{font-size:14px;display:flex;gap:6px;align-items:center}
+.info{padding:12px 14px;margin-bottom:12px;border-left:4px solid var(--ca)}
+.info h2{font-size:17px;margin:0 0 4px}
+.info p{margin:0;max-width:75ch}
+.chip{display:inline-block;font-size:12.5px;padding:2px 10px;border-radius:99px;border:1px solid var(--ca);color:var(--ca);margin-top:8px}
+.stage{display:grid;grid-template-columns:1fr 90px 1fr;gap:8px}
+.col{padding:10px;min-height:130px}
+.col h3{margin:0 0 8px;font-size:15px}
+#colA h3{color:var(--a)}#colB h3{color:var(--b)}
+.it{border:1px solid var(--line);border-radius:8px;padding:6px 8px;margin-bottom:8px}
+.it.new{border-color:var(--ca);background:var(--hl);animation:in .45s ease}
+.it .l{font-size:12.5px;color:var(--muted);display:flex;justify-content:space-between;gap:8px}
+.it .v{font-family:ui-monospace,Consolas,monospace;font-size:12.5px;word-break:break-all;white-space:pre-wrap;margin-top:2px}
+.ok{color:var(--ok);font-weight:600}.bad{color:var(--bad);font-weight:600}
+.lane{position:relative;display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:12px}
+.lane .line{position:absolute;left:6px;right:6px;top:50%;border-top:2px dashed var(--line)}
+.lane .lbl{position:relative;background:var(--bg);padding:0 4px;text-align:center}
+.dot{position:absolute;top:calc(50% - 8px);left:6px;width:16px;height:16px;border-radius:50%;background:var(--ca);opacity:0}
+.flow .dot{opacity:1;animation:slide 1.4s ease-in-out infinite}
+@keyframes slide{from{left:6px}to{left:calc(100% - 22px)}}
+@keyframes in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.ctrl{display:flex;gap:8px;align-items:center;margin:12px 0;flex-wrap:wrap}
+button{font:inherit;padding:8px 14px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--text);cursor:pointer}
+button.p{background:var(--a);border-color:var(--a);color:var(--bg)}
+button:disabled{opacity:.45;cursor:default}
+button:focus-visible,input:focus-visible{outline:2px solid var(--ca);outline-offset:2px}
+.bar{flex:1;min-width:80px;height:6px;background:var(--line);border-radius:4px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--ca);transition:width .3s}
+.note{color:var(--muted);font-size:13px}
+@media (max-width:720px){
+ .stage{grid-template-columns:1fr}
+ .lane{height:56px}
+ .lane .line{left:50%;right:auto;top:4px;bottom:4px;border-top:0;border-left:2px dashed var(--line)}
+ .dot{left:calc(50% - 8px);top:4px}
+ @keyframes slide{from{top:4px}to{top:calc(100% - 20px)}}
+}
+@media (prefers-reduced-motion:reduce){.it.new,.flow .dot{animation:none}.flow .dot{opacity:1}}
+</style>
+</head>
+<body>
+<div class="wrap">
+ <h1>How PKI works: A sends a message to B</h1>
+ <p class="sub">Step through the flow. Every value below is calculated live in your browser.</p>
+
+ <div class="box msgbar">
+  <label for="msg">Message from A</label>
+  <input type="text" id="msg" value="Hello" autocomplete="off">
+  <label><input type="checkbox" id="tam"> Attacker alters the message in transit</label>
+ </div>
+ <div class="note" style="margin:-4px 0 12px">Tip: change one letter (Hello to hello) and watch the whole hash change.</div>
+
+ <div class="box info">
+  <h2 id="t"></h2>
+  <p id="d"></p>
+  <span class="chip" id="k"></span>
+ </div>
+
+ <div class="ctrl">
+  <button id="prev">Back</button>
+  <button id="next" class="p">Next step</button>
+  <button id="auto">Auto-play</button>
+  <div class="bar"><i id="bar"></i></div>
+ </div>
+
+ <div class="stage">
+  <div class="box col" id="colA"><h3>User A (sender)</h3></div>
+  <div class="lane" id="lane"><div class="line"></div><div class="dot"></div><span class="lbl">network</span></div>
+  <div class="box col" id="colB"><h3>User B (receiver)</h3></div>
+ </div>
+ <p class="note" id="err"></p>
+ <p class="note">Hash values are real SHA-256. Signature and cipher text values are illustrative, because real RSA and AES output depends on actual keys.</p>
+</div>
+
+<script>
+const $=s=>document.querySelector(s);
+const hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("");
+const sha=async s=>hex(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(s)));
+let skey="";
+try{skey=hex(crypto.getRandomValues(new Uint8Array(32)).buffer)}catch(e){skey="(unavailable)"}
+let step=0,V={},timer=null;
+
+const STEPS=[
+{t:"Setup: keys and certificates",d:"Before anything is sent, A and B each own a key pair. The private key stays secret with its owner. The public key can be shared, and A’s public key is placed in a certificate signed by the Certificate Authority (CA). B’s machine already trusts the root CA.",k:"Key pairs + CA-issued certificate"},
+{t:"A writes the message",d:"A types a plain text message. Right now anyone who sees it can read it. Edit the message above and everything below recalculates.",k:"No key used yet"},
+{t:"Hash the message (SHA-256)",d:"SHA-256 turns the message into a fixed 256-bit fingerprint, shown as 64 hex characters. It is one-way, so you cannot get the message back, and a one-letter change gives a completely different hash. This gives integrity, not secrecy.",k:"SHA-256 (no key)"},
+{t:"Sign the hash",d:"A encrypts the hash with A’s private key. The result is the digital signature. Only A holds this key, so only A can create this signature.",k:"A’s private key"},
+{t:"Create a session key",d:"Public key encryption is slow, so A generates a random one-time symmetric key (256-bit) to encrypt the actual message.",k:"Random symmetric key"},
+{t:"Encrypt the message",d:"A encrypts the message with the session key using a fast symmetric algorithm such as AES. The output is cipher text, unreadable without the session key.",k:"Session key (AES)"},
+{t:"Protect the session key",d:"A encrypts the session key with B’s public key. Only B’s private key can unlock it, so only B can get the session key. This gives confidentiality.",k:"B’s public key"},
+{t:"Send the package",d:"A sends four things: the cipher text, the encrypted session key, the signature, and A’s certificate. Anyone watching the network sees only unreadable data and public information.",k:"No secret key is sent"},
+{t:"B recovers the session key",d:"B decrypts the encrypted session key with B’s private key. That private key never left B’s machine.",k:"B’s private key"},
+{t:"B decrypts the message",d:"With the session key, B decrypts the cipher text and reads the message.",k:"Session key (AES)"},
+{t:"B checks A’s certificate",d:"Before trusting A’s public key, B validates the certificate: is it signed by a trusted CA chain, not expired, and not revoked (CRL/OCSP)? This is the PKI part. It proves the public key really belongs to A.",k:"CA’s public key"},
+{t:"B opens the signature",d:"B takes A’s public key from the certificate and decrypts the signature. That gives the hash A calculated. B also hashes the message it received, using the same SHA-256.",k:"A’s public key + SHA-256"},
+{t:"Compare the hashes",d:"If both hashes match, the message is unchanged (integrity) and was signed by A’s private key (authenticity). Tick “Attacker alters the message” above and step through again to see the check fail.",k:"Verdict"}
+];
+
+const ITEMS=[
+{id:"privA",side:"A",min:0,l:"A’s private key",tag:"secret",v:()=>"Stays on A’s machine. Never sent."},
+{id:"certA",side:"A",min:0,l:"A’s certificate",tag:"public",v:()=>"Subject: User A\nContains: A’s public key\nSigned by: Issuing CA"},
+{id:"keysB",side:"B",min:0,l:"B’s key pair",tag:"B",v:()=>"Private key: secret, stays on B\nPublic key: shared so A can encrypt to B"},
+{id:"msg",side:"A",min:1,l:"Plain text message",tag:"readable",v:()=>V.msg},
+{id:"hash",side:"A",min:2,l:"SHA-256 hash",tag:"256 bits = 64 hex chars",v:()=>V.hash},
+{id:"sig",side:"A",min:3,l:"Digital signature",tag:"A’s private key",v:()=>V.sig},
+{id:"skey",side:"A",min:4,l:"Session key",tag:"random, one-time",v:()=>skey},
+{id:"ct",side:"A",min:5,l:"Cipher text",tag:"AES + session key",v:()=>V.ct},
+{id:"wkey",side:"A",min:6,l:"Encrypted session key",tag:"B’s public key",v:()=>V.wkey},
+{id:"pkg",side:"B",min:7,l:"Received package",tag:"from A",v:()=>"1. cipher text\n2. encrypted session key\n3. signature\n4. A’s certificate"+(V.tam?"\n\n⚠ message was altered in transit":"")},
+{id:"skeyB",side:"B",min:8,l:"Session key recovered",tag:"B’s private key",v:()=>skey},
+{id:"msgB",side:"B",min:9,l:"Decrypted message",tag:"session key",v:()=>V.msgR,cls:()=>V.tam?"bad":""},
+{id:"chain",side:"B",min:10,l:"Certificate check",tag:"CA public key",v:()=>"A’s cert ← Issuing CA ← Root CA (trusted)\nNot expired ✓\nNot revoked (CRL/OCSP) ✓",cls:()=>"ok"},
+{id:"hashA",side:"B",min:11,l:"Hash from signature",tag:"A’s public key",v:()=>V.hash},
+{id:"hashB",side:"B",min:11,l:"Hash B calculates itself",tag:"SHA-256",v:()=>V.hashB},
+{id:"verdict",side:"B",min:12,l:"Result",tag:"compare",v:()=>V.ok?"✓ Hashes match: unchanged and signed by A":"✗ Hashes differ: message was altered, reject it",cls:()=>V.ok?"ok":"bad"}
+];
+
+async function compute(){
+ try{
+  const msg=$("#msg").value,tam=$("#tam").checked;
+  const hash=await sha(msg),msgR=tam?msg+" (altered)":msg;
+  V={msg,tam,hash,msgR,
+   sig:await sha("A-private|"+hash),
+   ct:await sha("AES|"+skey+"|"+msg),
+   wkey:await sha("B-public|"+skey),
+   hashB:await sha(msgR)};
+  V.ok=V.hash===V.hashB;
+  $("#err").textContent="";
+ }catch(e){$("#err").textContent="This browser can’t calculate hashes here (secure context needed).";V={msg:"",hash:"",sig:"",ct:"",wkey:"",msgR:"",hashB:"",tam:false,ok:false}}
+ render();
+}
+
+function render(){
+ const S=STEPS[step];
+ $("#t").textContent="Step "+(step+1)+" of "+STEPS.length+": "+S.t;
+ $("#d").textContent=S.d;
+ $("#k").textContent="Key used: "+S.k;
+ $("#bar").style.width=(step/(STEPS.length-1)*100)+"%";
+ for(const side of ["A","B"]){
+  const c=$("#col"+side);
+  c.querySelectorAll(".it").forEach(n=>n.remove());
+  ITEMS.filter(i=>i.side===side&&i.min<=step).forEach(i=>{
+   const e=document.createElement("div");
+   e.className="it"+(i.min===step?" new":"");
+   const l=document.createElement("div");l.className="l";
+   const a=document.createElement("span");a.textContent=i.l;
+   const b=document.createElement("span");b.textContent=i.tag;
+   l.append(a,b);
+   const v=document.createElement("div");
+   v.className="v"+(i.cls&&i.cls()?" "+i.cls():"");
+   v.textContent=i.v();
+   e.append(l,v);c.append(e);
+  });
+ }
+ $("#lane").classList.toggle("flow",step===7);
+ $("#prev").disabled=step===0;
+ $("#next").disabled=step===STEPS.length-1;
+}
+
+function go(n){step=Math.max(0,Math.min(STEPS.length-1,n));render();if(step===STEPS.length-1)stop()}
+function stop(){if(timer){clearInterval(timer);timer=null}$("#auto").textContent="Auto-play"}
+$("#prev").onclick=()=>{stop();go(step-1)};
+$("#next").onclick=()=>{stop();go(step+1)};
+$("#auto").onclick=()=>{
+ if(timer){stop();return}
+ if(step===STEPS.length-1)go(0);
+ $("#auto").textContent="Pause";
+ timer=setInterval(()=>go(step+1),4500);
+};
+$("#msg").oninput=compute;
+$("#tam").onchange=compute;
+document.addEventListener("keydown",e=>{
+ if(e.target.id==="msg")return;
+ if(e.key==="ArrowRight"){stop();go(step+1)}
+ if(e.key==="ArrowLeft"){stop();go(step-1)}
+});
+compute();
+</script>
+</body>
+</html>
